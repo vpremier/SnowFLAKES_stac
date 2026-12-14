@@ -165,8 +165,13 @@ def load_cdse_collection(collection, outdir, resolution=None, img4ext = None,
     os.environ["AWS_VIRTUAL_HOSTING"] = "FALSE"
     os.environ["GDAL_HTTP_UNSAFESSL"] = "YES"
     
-    # option 1 - use stackstac
-    CDSE_URL = "https://stac.dataspace.copernicus.eu/v1"
+    # The OpenSearch catalogue currently has no items for this DEM collection.
+    # Use the previous catalogue for DEM tiles until they are available there.
+    CDSE_URL = (
+        "https://stac.dataspace.copernicus.eu/v1/"
+        if collection == "cop-dem-glo-30-dged-cog"
+        else "https://stac.opensearch.dataspace.copernicus.eu/v1/"
+    )
         
     retry = Retry(
         total=5,
@@ -223,7 +228,11 @@ def load_cdse_collection(collection, outdir, resolution=None, img4ext = None,
     
     items = list(cat.search(**params).items_as_dicts())
     print(f"Number of STAC items returned: {len(items)}")
-
+    if not items:
+        raise ValueError(
+            f"No items from CDSE collection '{collection}' intersect the target "
+            f"area at {CDSE_URL}. Search geometry: {geometry}"
+        )
 
     cdse_session = AWSSession(
         profile_name="cdse",
@@ -346,7 +355,7 @@ def load_latest_cdse_asset(
         retry_after_max=300,
     )
     cat = pystac_client.Client.open(
-        "https://stac.dataspace.copernicus.eu/v1",
+        "https://stac.opensearch.dataspace.copernicus.eu/v1/",
         stac_io=StacApiIO(max_retries=retry),
     )
     cat.add_conforms_to("ITEM_SEARCH")
@@ -544,7 +553,7 @@ def convert_sentinel2_bands(outdir,
 
     
     # option 1 - use stackstac
-    CDSE_URL = "https://stac.dataspace.copernicus.eu/v1"
+    CDSE_URL = "https://stac.opensearch.dataspace.copernicus.eu/v1/"
     
     retry = Retry(
         total=5,

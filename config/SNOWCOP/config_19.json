@@ -4,7 +4,7 @@
   "shapefile": "/home/vpremier/Documents/git/SnowFLAKES_stac/config/SNOWCOP/aoi/area_19.shp",
   "date_start": "2013-04-01",
   "date_end": "2024-03-31",
-  "satellite": "Sentinel-2",
+  "satellite": "Landsat",
   "max_cloudcover": 90,
   "landsat_satellite": [],
   "DOWNLOAD_SENTINEL": "STAC-API",

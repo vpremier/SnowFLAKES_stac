@@ -361,37 +361,38 @@ def define_threshold(feature,
 
     
     
-def get_pixels_shadow(bands, curr_aux_folder, curr_scene_valid, mask_shadow):
+def get_pixels_shadow(bands, curr_aux_folder, eligible_shadow):
+    """Select candidates within the prepared valid, non-glacier shadow mask."""
     green = bands["GREEN"]
     diff_B_NIR = load_map(curr_aux_folder, '*diffBNIR.tif')
     
     
-    shadow_training_mask = np.asarray(mask_shadow, dtype=bool)
-    valid_shadow_values = green[shadow_training_mask]
+    eligible_shadow = np.asarray(eligible_shadow, dtype=bool)
+    valid_shadow_values = green[eligible_shadow]
     if valid_shadow_values.size == 0:
         return np.zeros(green.shape, dtype=bool), np.zeros(green.shape, dtype=bool)
 
-    mask = np.logical_and.reduce((
-        shadow_training_mask,
-        green < np.nanpercentile(valid_shadow_values, 95),
-        curr_scene_valid,
-    ))
+    # Trim bright pixels only for fitting; candidate selection uses all
+    # eligible shadow pixels, including those above the percentile.
+    threshold_fit_mask = eligible_shadow & (
+        green < np.nanpercentile(valid_shadow_values, 95)
+    )
     
-    green_thresholds = define_threshold(green, mask, "green_shadow", curr_aux_folder, threshold=(0.075, 0.1))
-    BNIR_thresholds = define_threshold(diff_B_NIR, mask, "diffBNIR_shadow", curr_aux_folder, threshold=(0.08, 0.12))
+    green_thresholds = define_threshold(green, threshold_fit_mask, "green_shadow", curr_aux_folder, threshold=(0.075, 0.1))
+    BNIR_thresholds = define_threshold(diff_B_NIR, threshold_fit_mask, "diffBNIR_shadow", curr_aux_folder, threshold=(0.08, 0.12))
 
 
 
     # conditions of val
     # snow = np.logical_and.reduce((mask_snow, green>green_threshold_snow))
-    snow = np.logical_and.reduce((mask_shadow, 
+    snow = np.logical_and.reduce((eligible_shadow,
                                   green>max(green_thresholds),
                                   diff_B_NIR>max(BNIR_thresholds)))
 
     
     
     # snowfree = np.logical_and.reduce((mask_sf, green<green_threshold_sf))
-    snowfree = np.logical_and.reduce((mask_shadow, 
+    snowfree = np.logical_and.reduce((eligible_shadow,
                                   green<min(green_thresholds),
                                   diff_B_NIR<min(BNIR_thresholds)))
     
@@ -399,7 +400,8 @@ def get_pixels_shadow(bands, curr_aux_folder, curr_scene_valid, mask_shadow):
     
     
     
-def get_pixels_sun(bands, curr_aux_folder, mask_sun, curr_range):
+def get_pixels_sun(bands, curr_aux_folder, eligible_sun, curr_range):
+    """Select candidates within the prepared valid sun and solar-angle mask."""
     
     NDSI = load_map(curr_aux_folder, '*NDSI.tif')
     NDWI = load_map(curr_aux_folder, '*NDWI.tif')
@@ -409,7 +411,7 @@ def get_pixels_sun(bands, curr_aux_folder, mask_sun, curr_range):
     
     NDSI_thresholds = define_threshold(
         NDSI,
-        mask_sun,
+        eligible_sun,
         f"NDSI_sun_{curr_range[0]}-{curr_range[1]}",
         curr_aux_folder,
         threshold=(0.2, 0.7),
@@ -418,12 +420,12 @@ def get_pixels_sun(bands, curr_aux_folder, mask_sun, curr_range):
     
     
     # fixed conditions for being a snow pixel
-    mask_snow = np.logical_and.reduce((mask_sun, 
+    mask_snow = np.logical_and.reduce((eligible_sun,
                                         NDWI<0.1, 
                                         NDSI>max(NDSI_thresholds)))
     
     # fixed conditions for being a snowfree pixel
-    mask_sf = np.logical_and.reduce((mask_sun, 
+    mask_sf = np.logical_and.reduce((eligible_sun,
                                      NDSI<min(NDSI_thresholds)))
     
 
@@ -645,7 +647,7 @@ def collect_trainings(data, scene_id, config, total_samples=500):
     # enlarge shadow - sun masks to create a buffer where training collection
     # is avoided
 
-    sun_mask_eroded = binary_erosion(
+    eligible_sun = binary_erosion(
         binary_dilation((shadow_mask == 0) & curr_scene_valid),
         iterations=3
     ) & curr_scene_valid
@@ -680,12 +682,12 @@ def collect_trainings(data, scene_id, config, total_samples=500):
     # Shadow training is intentionally independent of solar-incidence angle.
     # Compute the thresholds and representative pixels once from the complete
     # valid shadow population.
-    mask_shadow = np.logical_and.reduce((
+    eligible_shadow = np.logical_and.reduce((
         curr_scene_valid,
         shadow_mask == 1,
         glacier_mask == 0,
     ))
-    shadow_pixels = int(np.sum(mask_shadow))
+    shadow_pixels = int(np.sum(eligible_shadow))
     shadow_percentage = int(
         shadow_pixels * 100 / max(np.sum(curr_scene_valid), 1)
     )
@@ -699,10 +701,10 @@ def collect_trainings(data, scene_id, config, total_samples=500):
     if shadow_pixels > 0:
         print("Collecting trainings in shadow (all solar-angle ranges)")
         if training_source == "vhr":
-            snow_shad, snowfree_shad = get_pixels_from_reference(reference_scf, mask_shadow)
+            snow_shad, snowfree_shad = get_pixels_from_reference(reference_scf, eligible_shadow)
         else:
             snow_shad, snowfree_shad = get_pixels_shadow(
-                bands, curr_aux_folder, curr_scene_valid, mask_shadow
+                bands, curr_aux_folder, eligible_shadow
             )
         if np.sum(snow_shad) > 10:
             representative_pixels_mask_snow = sample_histogram_equal(
@@ -724,7 +726,7 @@ def collect_trainings(data, scene_id, config, total_samples=500):
     representative_pixels_mask = (
         representative_pixels_mask_noSnow + representative_pixels_mask_snow
     )
-    empty[mask_shadow] = representative_pixels_mask[mask_shadow]
+    empty[eligible_shadow] = representative_pixels_mask[eligible_shadow]
     illumination[representative_pixels_mask > 0] = 2
     print(f"{np.sum(representative_pixels_mask_snow)} SNOW PIXELS (shadow)")
     print(f"{np.sum(representative_pixels_mask_noSnow) / 2} NO SNOW PIXELS (shadow)")
@@ -739,20 +741,20 @@ def collect_trainings(data, scene_id, config, total_samples=500):
     for curr_range, sample_count in range_samples.items():
 
         
-        curr_angle_valid = np.logical_and.reduce((curr_scene_valid, 
-                                                  solar_incidence_angle >= curr_range[0],
-                                                  solar_incidence_angle < curr_range[1]))
+        eligible_sun_range = (
+            eligible_sun
+            & (solar_incidence_angle >= curr_range[0])
+            & (solar_incidence_angle < curr_range[1])
+        )
         
     
         print(f"SIA range: {curr_range}")
 
         # # SUN --------------------------------------------------------------
 
-        # mask angles and sun
-        mask_sun = curr_angle_valid & sun_mask_eroded
         
         pixel_perc_sun = int(
-            np.sum(mask_sun) * 100 / max(np.sum(curr_scene_valid), 1)
+            np.sum(eligible_sun_range) * 100 / max(np.sum(curr_scene_valid), 1)
         )
 
         pixel_stats.append({
@@ -762,7 +764,7 @@ def collect_trainings(data, scene_id, config, total_samples=500):
                         })
 
 
-        if np.sum(mask_sun) > 10:
+        if np.sum(eligible_sun_range) > 10:
             
             # initialize empty masks
             representative_pixels_mask_snow = np.zeros(empty.shape, dtype='uint8')
@@ -771,10 +773,10 @@ def collect_trainings(data, scene_id, config, total_samples=500):
             print('Collecting trainings in sun')
 
             if training_source == "vhr":
-                snow_sun, snowfree_sun = get_pixels_from_reference(reference_scf, mask_sun)
+                snow_sun, snowfree_sun = get_pixels_from_reference(reference_scf, eligible_sun_range)
             else:
                 snow_sun, snowfree_sun = get_pixels_sun(
-                    bands, curr_aux_folder, mask_sun,
+                    bands, curr_aux_folder, eligible_sun_range,
                     curr_range
                 )
 
@@ -817,7 +819,7 @@ def collect_trainings(data, scene_id, config, total_samples=500):
     
             # merge the two masks
             representative_pixels_mask = representative_pixels_mask_noSnow + representative_pixels_mask_snow
-            empty[mask_sun] = representative_pixels_mask[mask_sun]
+            empty[eligible_sun_range] = representative_pixels_mask[eligible_sun_range]
             
             # mark selected training pixels as sun
             illumination[representative_pixels_mask > 0] = 1

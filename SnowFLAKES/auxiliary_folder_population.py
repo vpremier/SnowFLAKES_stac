@@ -521,14 +521,11 @@ def create_auxiliary_information(scene_id, data, config):
     
     
     
-    # Compute spectral indices: NDWI, NDVI, NDSI, and band difference
+    # Compute spectral indices: NDWI, NDSI, and band difference
     bands = define_bands(data, sensor)
     
     spectral_idx_computer(data, bands['GREEN'], bands['NIR'], 'normDiff',
                           curr_aux_folder, f"{scene_id}_NDWI.tif", no_data_value,
-                          validMask=validMask)
-    spectral_idx_computer(data, bands['NIR'], bands['RED'], 'normDiff',
-                          curr_aux_folder, f"{scene_id}_NDVI.tif", no_data_value,
                           validMask=validMask)
     spectral_idx_computer(data, bands['GREEN'], bands['SWIR'], 'normDiff',
                           curr_aux_folder, f"{scene_id}_NDSI.tif", no_data_value,

@@ -2,24 +2,24 @@
   "study_area": "Aguirre",
   "working_directory": "/mnt/CEPH_PROJECTS/SNOWCOP/SWE_processing",
   "shapefile": "/mnt/CEPH_PROJECTS/SNOWCOP/Dataset_eotraining/aguirre.geojson",
-  "date_start": "2015-08-18",
-  "date_end": "2015-08-19",
+  "date_start": "2023-09-01",
+  "date_end": "2024-03-01",
   "satellite": "Sentinel-2",
   "max_cloudcover": 90,
   "landsat_satellite": [],
-  "DOWNLOAD_SENTINEL": "S3",
+  "DOWNLOAD_SENTINEL": "STAC-API",
   "DOWNLOAD_LANDSAT": "usgs-m2m",
   "landsat_tile_list": [],
   "sentinel_tile_list": [],
   "CROP": true,
-  "SAVE": true,
+  "SAVE": false,
   "resampling_params": {
     "resolution": 10,
     "extent_target": [
-      354000,
-      6014000,
-      362000,
-      6022000
+      353860,
+      6013870,
+      362130,
+      6022130
     ],
     "epsg_target": 32719,
     "no_data_value": "nan"

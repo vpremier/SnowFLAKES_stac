@@ -219,7 +219,7 @@ def convert_sentinel2_bands(outdir,
 
 
         
-    URL = "https://stac.dataspace.copernicus.eu/v1"
+    URL = "https://stac.opensearch.dataspace.copernicus.eu/v1/"
     cat = pystac_client.Client.open(URL)
     cat.add_conforms_to("ITEM_SEARCH")
 
